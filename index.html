@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>鲁镇：咸亨酒店 (5分钟微短剧实验版)</title>
+    <style>
+        :root {
+            --wood-dark: #2c1e14;
+            --wood-light: #8b6914;
+            --paper: #f4e9d8;
+            --blood: #8b0000;
+            --gold: #d4af37;
+            --bg-dark: #1a1a1a;
+        }
+
+        body {
+            background: var(--bg-dark);
+            color: var(--paper);
+            font-family: "SimSun", "STSong", serif;
+            margin: 0;
+            display: flex;
+            justify-content: center;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        #main-stage {
+            width: 100%;
+            max-width: 1200px;
+            display: grid;
+            grid-template-columns: 1fr 350px;
+            gap: 20px;
+            padding: 20px;
+            height: 100vh;
+        }
+
+        /* 剧场左侧 - 关键修复：确保父容器不溢出 */
+        #theater-view {
+            display: flex;
+            flex-direction: column;
+            background: linear-gradient(145deg, var(--wood-dark), #332417);
+            border: 10px solid #1a110a;
+            border-radius: 4px;
+            position: relative;
+            box-shadow: inset 0 0 100px rgba(0,0,0,0.9);
+            height: calc(100vh - 40px); /* 强制限定高度 */
+            overflow: hidden; 
+        }
+
+        #drama-status {
+            background: rgba(139, 0, 0, 0.8);
+            color: #fff;
+            padding: 10px;
+            text-align: center;
+            font-weight: bold;
+            letter-spacing: 2px;
+            display: none; 
+        }
+
+        #narrative-overlay {
+            padding: 20px;
+            font-style: italic;
+            color: var(--gold);
+            text-align: center;
+            background: rgba(0,0,0,0.5);
+            border-bottom: 1px solid var(--wood-light);
+            flex-shrink: 0;
+        }
+
+        #chat-flow {
+            flex: 1;
+            overflow-y: auto;
+            padding: 30px;
+            scrollbar-width: thin;
+            scrollbar-color: var(--wood-light) transparent;
+            scroll-behavior: smooth; /* 平滑滚动 */
+        }
+
+        .msg {
+            max-width: 80%;
+            margin-bottom: 25px;
+            padding: 15px 20px;
+            position: relative;
+            line-height: 1.8;
+            font-size: 18px;
+            animation: slideIn 0.5s ease-out;
+        }
+
+        @keyframes slideIn { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+
+        .msg-auto {
+            background: rgba(255, 255, 255, 0.05);
+            border-left: 5px solid var(--gold);
+            margin-right: auto;
+        }
+
+        .msg-name {
+            display: block;
+            color: var(--gold);
+            font-weight: bold;
+            margin-bottom: 8px;
+            font-size: 14px;
+            text-transform: uppercase;
+        }
+
+        #control-panel {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+
+        .panel-box {
+            background: #222;
+            padding: 15px;
+            border: 1px solid #444;
+        }
+
+        .btn-play {
+            background: var(--blood);
+            color: white;
+            padding: 15px;
+            font-size: 18px;
+            cursor: pointer;
+            border: none;
+            width: 100%;
+        }
+
+        .btn-play:disabled { background: #555; }
+
+        #timer-display {
+            font-size: 24px;
+            color: var(--gold);
+            text-align: center;
+            font-family: monospace;
+        }
+
+        input, textarea {
+            width: 100%;
+            background: #000;
+            border: 1px solid #666;
+            color: #fff;
+            padding: 10px;
+            margin-top: 5px;
+        }
+    </style>
+</head>
+<body>
+
+<div id="main-stage">
+    <div id="theater-view">
+        <div id="drama-status">● 微短剧录制中...</div>
+        <div id="narrative-overlay">咸亨酒店。秋风瑟瑟。</div>
+        <div id="chat-flow"></div>
+    </div>
+
+    <div id="control-panel">
+        <div class="panel-box">
+            <strong>🎬 剧场设置</strong><br><br>
+            API KEY:<br>
+            <input type="password" id="api-key" placeholder="输入硅基流动 Key">
+            <br><br>
+            核心冲突 (剧本大纲):
+            <textarea id="plot-outline" rows="4">孔乙己最后一次来到酒店，腿已经断了。掌柜冷嘲热讽，短衣帮在旁哄笑。祥林嫂在角落里喃喃自语。赵太爷突然路过，引发骚动。</textarea>
+        </div>
+
+        <div class="panel-box">
+            <strong>⏱ 剧集计时</strong>
+            <div id="timer-display">05:00</div>
+            <button class="btn-play" id="start-btn" onclick="startDrama()">开始生成5分钟短剧</button>
+        </div>
+
+        <div class="panel-box">
+            <strong>日志与导出</strong><br>
+            <button onclick="exportScript()" style="width:100%; margin-top:10px;">导出本集剧本</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    const AGENTS = {
+        "孔乙己": "穷酸、满口之乎者也、腿断了盘腿坐着、极度卑微却死守面子。",
+        "掌柜": "市侩、唯利是图、敲着柜台要钱、冷血讽刺。",
+        "短衣帮": "粗鲁、麻木、以取笑弱者为乐、大声起哄。",
+        "祥林嫂": "眼神空洞、反复提起死去的阿毛、给人带来不详和压抑感。",
+        "赵太爷": "权势熏天、不可一世、对平民充满厌恶。"
+    };
+
+    let isPlaying = false;
+    let timeRemaining = 300; 
+    let scriptHistory = [];
+    let timerInterval;
+
+    async function callAI(system, user) {
+        const key = document.getElementById('api-key').value.trim();
+        if(!key) return null;
+        try {
+            const resp = await fetch('https://api.siliconflow.cn/v1/chat/completions', {
+                method: 'POST',
+                headers: { 'Authorization': `Bearer ${key}`, 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    model: "deepseek-ai/DeepSeek-V3",
+                    messages: [{role:"system", content:system}, {role:"user", content:user}],
+                    temperature: 0.85
+                })
+            });
+            const data = await resp.json();
+            return data.choices[0].message.content;
+        } catch(e) { return null; }
+    }
+
+    async function startDrama() {
+        const key = document.getElementById('api-key').value.trim();
+        if(!key) { alert("请先输入 API KEY"); return; }
+        
+        isPlaying = true;
+        document.getElementById('start-btn').disabled = true;
+        document.getElementById('drama-status').style.display = 'block';
+        
+        startTimer();
+        dramaLoop();
+    }
+
+    function startTimer() {
+        timerInterval = setInterval(() => {
+            timeRemaining--;
+            let m = Math.floor(timeRemaining/60);
+            let s = timeRemaining%60;
+            document.getElementById('timer-display').innerText = `${m.toString().padStart(2,'0')}:${s.toString().padStart(2,'0')}`;
+            if(timeRemaining <= 0) stopDrama();
+        }, 1000);
+    }
+
+    function stopDrama() {
+        isPlaying = false;
+        clearInterval(timerInterval);
+        document.getElementById('drama-status').innerText = "● 剧集录制完成";
+        document.getElementById('start-btn').disabled = false;
+    }
+
+    async function dramaLoop() {
+        while(isPlaying) {
+            const outline = document.getElementById('plot-outline').value;
+            const recentHistory = scriptHistory.slice(-5).join("\n");
+            
+            const directorPrompt = `你是一位微短剧导演。当前剧本大纲：${outline}。
+            已知最近5句对话：${recentHistory}。
+            请根据剧情张力，从【${Object.keys(AGENTS).join(", ")}】中挑选1-2个角色，并给出一个本段剧情的冲突指令。
+            返回格式必须为：角色名|指令。例如：孔乙己|试图辩解但被掌柜打断。`;
+
+            const direction = await callAI("你只输出‘角色名|指令’，不输出任何其他废话。", directorPrompt);
+            
+            if(direction && direction.includes('|')) {
+                const [actor, instruction] = direction.split('|');
+                
+                const actorPrompt = `你是鲁迅笔下的《${actor}》。性格：${AGENTS[actor]}。
+                导演指令：${instruction}。
+                要求：使用民国白话，冷峻深刻。输出对话、动作、神态。不要超过80字。`;
+
+                const content = await callAI(actorPrompt, "请开始表演：");
+                
+                if(content) {
+                    appendMsg(actor, content);
+                    scriptHistory.push(`${actor}: ${content}`);
+                }
+            }
+            
+            await new Promise(r => setTimeout(r, 6000 + Math.random() * 4000));
+        }
+    }
+
+    // 修复后的滚动逻辑
+    function appendMsg(name, text) {
+        const flow = document.getElementById('chat-flow');
+        const div = document.createElement('div');
+        div.className = `msg msg-auto`;
+        div.innerHTML = `<span class="msg-name">${name}</span>${text}`;
+        flow.appendChild(div);
+        
+        // 使用 requestAnimationFrame 确保在浏览器完成渲染后执行滚动
+        requestAnimationFrame(() => {
+            flow.scrollTo({
+                top: flow.scrollHeight,
+                behavior: 'smooth'
+            });
+        });
+        
+        if(text.includes('（')) {
+            const env = text.match(/（(.*?)）/);
+            if(env) document.getElementById('narrative-overlay').innerText = env[1];
+        }
+    }
+
+    function exportScript() {
+        const blob = new Blob([scriptHistory.join("\n\n")], {type: 'text/plain'});
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `鲁镇短剧_${Date.now()}.txt`;
+        a.click();
+    }
+</script>
+</body>
+</html>
